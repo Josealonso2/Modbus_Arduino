@@ -1,10 +1,11 @@
 #include "tareas.h"
 #include "app_config.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "modbus.h"
 #include <Arduino.h>
 #include <DallasTemperature.h>
 #include <OneWire.h>
-
 
 extern UINT16_VAL MBHoldingRegister[MAX_HOLDING_REGISTERS];
 extern UINT16_VAL MBInputRegister[MAX_INPUT_REGISTERS];
@@ -96,17 +97,14 @@ void TareaLecturaTemperatura(void *Parametro) {
 
   // Set resolution to 12 bit (default)
   sensors.setResolution(12);
+  sensors.setWaitForConversion(false); // Disable blocking wait in library
 
   while (1) {
     // Iniciar conversion en todos los sensores conectados
-    sensors.requestTemperatures();
+    sensors.requestTemperatures(); // Now returns immediately
 
-    // The library handles the delay for conversion if waitForConversion is true
-    // (default) But since we are in a task, we might want to be non-blocking?
-    // For now, blocking is fine as it yields? No, library delay uses delay()
-    // which yields on ESP32. However, to be safe and consistent with previous
-    // logic: The previous logic had a manual delay. requestTemperatures()
-    // blocks by default. We can leave it as is.
+    // Wait for conversion to complete (750ms for 12-bit)
+    vTaskDelay(pdMS_TO_TICKS(750));
 
     for (uint16_t idx = 0; idx < sensorsToUse; idx++) {
       // Get temperature in Celsius
@@ -124,6 +122,6 @@ void TareaLecturaTemperatura(void *Parametro) {
       }
     }
 
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
+    vTaskDelay(pdMS_TO_TICKS(1000)); // Wait before next cycle
   }
 }

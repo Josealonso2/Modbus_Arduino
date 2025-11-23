@@ -1,7 +1,9 @@
 #include "uarts.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <Arduino.h>
 
-// static QueueHandle_t uart0_queue; // Not needed for Arduino Serial
+
 #define tamBUFFER 1024
 
 //**************************************
@@ -9,26 +11,40 @@
 //**************************************
 
 void TareaEventosUART0(void *Parametro) {
-  // uart_event_t evento;
   uint8_t *datoRX = (uint8_t *)malloc(tamBUFFER);
+  uint16_t rxIndex = 0;
+  uint32_t lastByteTime = 0;
+  const uint32_t modbusTimeout = 5; // > 3.5 chars at 9600bps (~4ms)
 
-  // Set timeout for Modbus RTU framing (approx 3.5 chars at 9600 baud is ~4ms)
-  // We use a slightly larger timeout to ensure we capture the full packet
-  Serial.setTimeout(20);
+  if (datoRX == NULL) {
+    vTaskDelete(NULL); // Should not happen, but safety first
+  }
 
   for (;;) {
-    if (Serial.available()) {
-      if (datoRX != NULL) {
-        memset(datoRX, 0, tamBUFFER);
-        // Read bytes until timeout or buffer full
-        size_t len = Serial.readBytes(datoRX, tamBUFFER);
-
-        if (len > 0) {
-          modbusSerial(datoRX, (uint16_t)len);
-        }
+    // Check if data is available in the hardware buffer
+    while (Serial.available()) {
+      if (rxIndex < tamBUFFER) {
+        datoRX[rxIndex++] = Serial.read();
+        lastByteTime = millis();
+      } else {
+        // Buffer overflow, reset
+        rxIndex = 0;
+        // Optionally flush remaining data
+        Serial.read();
       }
     }
-    vTaskDelay(10 / portTICK_PERIOD_MS); // Yield to other tasks
+
+    // If we have data and enough time has passed since last byte, assume frame
+    // end
+    if (rxIndex > 0) {
+      if ((millis() - lastByteTime) > modbusTimeout) {
+        // Frame received
+        modbusSerial(datoRX, rxIndex);
+        rxIndex = 0; // Reset for next frame
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(1)); // Minimal delay to yield
   }
 }
 

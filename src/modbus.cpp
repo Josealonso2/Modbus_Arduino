@@ -3,9 +3,6 @@
 #include "freertos/semphr.h"
 #include <string.h>
 
-#define bitWrite(value, bit, bitvalue)                                         \
-  (bitvalue ? (value |= (1UL << bit)) : (value &= ~(1UL << bit)))
-
 // Mutex for protecting shared Modbus registers
 static SemaphoreHandle_t xModbusMutex;
 
